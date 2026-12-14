@@ -25,6 +25,8 @@ body{padding-bottom:100px;font-size:var(--fs,16px)}header img{width:80px}#msg{bo
 .card img.wide{display:block;width:100%;height:auto;margin-bottom:8px}
 #view{position:fixed;inset:0;background:#000;overflow:auto;z-index:8;display:none}#view img{width:100%}#view img.z{width:280%}#view div{position:sticky;top:0;right:0}
 body.blue{background:#0d1b33}body.green{background:#0d2a20}
+.a3{position:relative;width:min(100%,calc(62vh / 1.4142));aspect-ratio:1/1.4142;margin:0 auto 8px;background:#000}
+.a3 video{width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}.a3:after{content:"A3";position:absolute;inset:0;border:3px solid #f0c96a;color:#f0c96a;padding:4px;pointer-events:none}
 @media print{body{background:#fff;color:#000;padding:0}body>*:not(#print){display:none}#print{display:block}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6px}}
 </style></head><body>
 <header><img src="icon-192.png" alt="شعار أرشيف القيود"><h1>أرشيف القيود</h1></header>
@@ -100,12 +102,15 @@ function turn(src,deg){const w=src.videoWidth||src.width,h=src.videoHeight||src.
 function shrink(src,auto=true){const w=src.videoWidth||src.width,hh=src.videoHeight||src.height;if(auto&&S.rot&&hh>w)src=turn(src,S.rot);
 const sw=src.videoWidth||src.width,sh=src.videoHeight||src.height,c=document.createElement('canvas');let max=2400,q=.82,out;
 do{const k=Math.min(1,max/Math.max(sw,sh));c.width=sw*k;c.height=sh*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);max*=.9;q-=.04}while(out.length>950000);return out}
+function a3(v){const W=v.videoWidth,H=v.videoHeight,w=Math.min(W,H/Math.SQRT2),hh=w*Math.SQRT2,c=document.createElement('canvas');c.width=w;c.height=hh;c.getContext('2d').drawImage(v,(W-w)/2,(H-hh)/2,w,hh,0,0,c.width,c.height);return c}
 const next=()=>pages.length?Math.max(...pages.map(p=>p.page))+1:book.start;
-async function camera(){stop();app.innerHTML=`<h2>${esc(book.name)}: صفحة ${next()}</h2><video autoplay playsinline muted></video><button id="snap">التقاط الصورة</button><button class="dark" id="mc">المايك: ${micOn?'يعمل':'متوقف'}</button><button class="dark" id="end">إنهاء</button>`;
-$('#snap').onclick=()=>{const v=$('video');if(v.videoWidth)editor(shrink(v))};
+async function camera(){stop();app.innerHTML=`<h2>${esc(book.name)}: صفحة ${next()}</h2><div class="a3"><video autoplay playsinline muted></video></div><button id="snap">التقاط الصورة</button><button class="dark" id="nat">كاميرا الهاتف</button><input type="file" id="nf" accept="image/*" capture="environment" hidden><button class="dark" id="mc">المايك: ${micOn?'يعمل':'متوقف'}</button><button class="dark" id="end">إنهاء</button>`;
+$('#snap').onclick=()=>{const v=$('video');if(v.videoWidth)editor(shrink(a3(v)))};
+$('.a3').onclick=()=>$('#snap').click();
+$('#nat').onclick=()=>{stop();$('#nf').click()};$('#nf').onchange=async e=>{const f=e.target.files[0];if(f)editor(shrink(await createImageBitmap(f)))};
 $('#mc').onclick=()=>{micOn=!micOn;$('#mc').textContent='المايك: '+(micOn?'يعمل':'متوقف')};
 $('#end').onclick=()=>openBookKeep();
-try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:2560},height:{ideal:1440}}});if(!$('#snap'))return s.getTracks().forEach(t=>t.stop());stream=s;$('video').srcObject=s}catch(e){toast('اسمح للتطبيق باستخدام الكاميرا')}}
+try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:4032},height:{ideal:3024}}});s.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});if(!$('#snap'))return s.getTracks().forEach(t=>t.stop());stream=s;$('video').srcObject=s}catch(e){toast('اسمح للتطبيق باستخدام الكاميرا')}}
 function openBookKeep(){openBook(book)}
 function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return toast('المايك غير مدعوم هنا، اكتب الاسم يدوياً');
 rec&&rec.abort();rec=new R();rec.lang='ar-IQ';rec.interimResults=true;rec.onresult=e=>{$('#nm').value=[...e.results].map(r=>r[0].transcript).join(' ').replace(/[.،]/g,'').trim()};
@@ -135,6 +140,7 @@ const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_
 function print_(){$('#print').innerHTML=`<h3>${esc(book.name)}</h3><table><tr><th>ت</th><th>اسم الطالب</th><th>الصفحة</th></tr>${pages.map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}</td><td>${p.page}</td></tr>`).join('')}</table><p>المطور: علي محمد دينار</p>`;print()}
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+addEventListener('keydown',e=>{const b=$('#snap');if(b&&['AudioVolumeUp','AudioVolumeDown','Enter',' '].includes(e.key)){e.preventDefault();b.click()}});
 apply();[['#n1',home],['#n2',search],['#n3',settings]].forEach(([id,f])=>$(id).onclick=()=>{if(!firebase.auth().currentUser)return;$('#view').style.display='none';f()});
 firebase.initializeApp(CFG);db=firebase.firestore();db.enablePersistence().catch(()=>{});firebase.auth().onAuthStateChanged(u=>u?home():firebase.auth().signInAnonymously().catch(fail))
 </script></body></html>
