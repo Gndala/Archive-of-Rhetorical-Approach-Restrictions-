@@ -1,0 +1,114 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>أرشيف القيود</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#17130c">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;font-family:Cairo,sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#4a3a1c,#17130c 60%);color:#f6ead0;padding:env(safe-area-inset-top) 14px 40px}
+header{text-align:center;padding:12px}header img{width:110px;border-radius:50%;box-shadow:0 0 0 3px #d9ac4e,0 14px 24px #000a}
+h1,h2{color:#f0c96a;margin:8px 0;text-shadow:0 2px 0 #6d4d12,0 5px 8px #000}
+input,textarea{width:100%;padding:12px;margin:5px 0;border-radius:12px;border:1px solid #8a6a2b;background:#0e0c08;color:#fff;font-size:16px;box-shadow:inset 0 3px 8px #000}
+button{padding:10px 14px;margin:4px 2px;border:0;border-radius:12px;font-weight:800;font-size:15px;color:#231803;background:linear-gradient(#ffe39a,#c8983a);box-shadow:0 5px 0 #7a5718,0 9px 12px #0008}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #7a5718}
+.dark{color:#f6ead0;background:linear-gradient(#4a453b,#25211a);box-shadow:0 5px 0 #0d0b07}
+.red{color:#fff;background:linear-gradient(#d65a4a,#932a1f);box-shadow:0 5px 0 #551610}
+.card{background:linear-gradient(145deg,#302a1f,#1b1811);border:1px solid #a17c31;border-radius:18px;padding:12px;margin:14px 0;box-shadow:0 10px 0 #0c0a06,0 18px 24px #0009;transform:perspective(700px) rotateX(3deg)}
+.row{display:flex;gap:10px;align-items:center}.row>div{flex:1}
+.card img{width:64px;height:80px;object-fit:cover;border-radius:8px}
+video,.shot{width:100%;max-height:55vh;object-fit:contain;background:#000;border-radius:14px}
+footer{text-align:center;margin-top:30px;color:#c9a85c}
+#msg{position:fixed;bottom:16px;inset-inline:16px;background:#f0c96a;color:#201500;padding:10px;border-radius:12px;text-align:center;display:none;z-index:9}
+#print{display:none}
+@media print{body{background:#fff;color:#000;padding:0}body>*:not(#print){display:none}#print{display:block}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6px}}
+</style></head><body>
+<header><img src="icon-192.png" alt="شعار أرشيف القيود"><h1>أرشيف القيود</h1></header>
+<main id="app">جارٍ التحميل…</main>
+<footer>المطور: علي محمد دينار</footer><div id="msg"></div><div id="print"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=s=>parseInt(String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10);
+let db,book,pages=[],stream,rec,unsub,micOn=true;
+const toast=t=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',3000)};
+const fail=e=>toast('حدث خطأ: '+(e.code||e.message));
+function stop(){stream&&stream.getTracks().forEach(t=>t.stop());stream=null;if(rec){rec.onresult=null;rec.abort();rec=null}}
+function view(h){stop();unsub&&unsub();unsub=null;app.innerHTML=h;scrollTo(0,0)}
+
+/* الإعداد والدخول */
+function setup(){view(`<h2>ربط Firebase</h2><textarea id="cfg" rows="8" dir="ltr" placeholder="الصق كود firebaseConfig هنا"></textarea><button id="ok">حفظ الربط</button>`);
+$('#ok').onclick=()=>{const c={};for(const m of $('#cfg').value.matchAll(/(\w+)["']?\s*:\s*["']([^"']+)["']/g))c[m[1]]=m[2];
+if(!c.apiKey||!c.projectId)return toast('الكود ناقص: انسخه كاملاً');localStorage.cfg=JSON.stringify(c);location.reload()}}
+function login(){view(`<h2>تسجيل الدخول</h2><input id="em" type="email" placeholder="البريد"><input id="pw" type="password" placeholder="كلمة المرور"><button id="in">دخول</button><button class="dark" id="re">تغيير ربط Firebase</button>`);
+$('#in').onclick=()=>firebase.auth().signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(fail);
+$('#re').onclick=()=>{delete localStorage.cfg;location.reload()}}
+
+/* القيود */
+const books=()=>db.collection('books'), pc=()=>books().doc(book.id).collection('pages');
+function home(){view(`<div class="card"><input id="bn" placeholder="اسم القيد، مثال: قيد ٣"><input id="st" inputmode="numeric" placeholder="رقم أول صفحة، مثال: 200"><button id="add">فتح أرشيف جديد</button></div><div id="list"></div>`);
+$('#add').onclick=()=>{const name=$('#bn').value.trim(),start=num($('#st').value);if(!name||isNaN(start))return toast('اكتب اسم القيد ورقم أول صفحة');
+books().add({name,start,at:Date.now()}).catch(fail);$('#bn').value=$('#st').value=''};
+unsub=books().orderBy('at').onSnapshot(s=>{$('#list').innerHTML=s.empty?'<p>لا توجد قيود بعد. افتح أول أرشيف من الأعلى.</p>':'';
+s.forEach(d=>{const b={id:d.id,...d.data()},e=document.createElement('div');e.className='card row';e.innerHTML=`<div><h2>${esc(b.name)}</h2>يبدأ من صفحة ${b.start}</div><button>فتح</button>`;e.querySelector('button').onclick=()=>openBook(b);$('#list').append(e)})},fail)}
+
+function openBook(b){book=b;view(`<button class="dark" id="bk">رجوع</button><h2>${esc(b.name)}</h2>
+<button id="cam">تصوير الصفحات</button><button class="dark" id="man">إضافة من المعرض</button><input type="file" id="fl" accept="image/*" hidden>
+<input id="q" placeholder="ابحث باسم الطالب أو رقم الصفحة">
+<button class="dark" id="p1">PDF الأسماء</button><button class="dark" id="p2">PDF الصور</button><button class="dark" id="xl">Excel</button><button class="dark" id="pr">طباعة</button>
+<button class="dark" id="rn">تعديل القيد</button><button class="red" id="rm">حذف القيد</button><p id="cnt"></p><div id="list"></div>`);
+$('#bk').onclick=home;$('#cam').onclick=camera;$('#man').onclick=()=>$('#fl').click();
+$('#fl').onchange=async e=>{const f=e.target.files[0];if(f)editor(shrink(await createImageBitmap(f)))};
+$('#q').oninput=draw;$('#p1').onclick=pdfList;$('#p2').onclick=pdfImages;$('#xl').onclick=excel;$('#pr').onclick=print_;
+$('#rn').onclick=()=>{const n=prompt('اسم القيد',b.name);if(!n)return;const s=num(prompt('رقم أول صفحة',b.start));b.name=n;if(!isNaN(s))b.start=s;books().doc(b.id).update({name:b.name,start:b.start}).catch(fail);openBook(b)};
+$('#rm').onclick=async()=>{if(!confirm('حذف القيد وجميع صوره نهائياً؟'))return;const s=await pc().get();s.forEach(d=>d.ref.delete());books().doc(b.id).delete();home()};
+pages=[];unsub=pc().orderBy('page').onSnapshot(s=>{pages=s.docs.map(d=>({id:d.id,...d.data()}));draw()},fail)}
+function draw(){const q=$('#q').value.trim(),n=num(q),r=pages.filter(p=>!q||p.name.includes(q)||p.page===n);
+$('#cnt').textContent=`عدد الصفحات: ${r.length}`;$('#list').innerHTML='';
+r.forEach(p=>{const e=document.createElement('div');e.className='card row';e.innerHTML=`<img src="${p.img}" alt=""><div><b>${esc(p.name)}</b><br>صفحة ${p.page}</div><button>تعديل</button>`;
+e.querySelector('button').onclick=()=>editor(p.img,p);e.querySelector('img').onclick=()=>{const a=document.createElement('a');a.href=p.img;a.download=`${p.name} - ${book.name} - صفحة ${p.page}.jpg`;a.click()};$('#list').append(e)})}
+
+/* التصوير والمايك */
+function shrink(src){let w=src.videoWidth||src.width,h=src.videoHeight||src.height,max=1600,q=.8,out;const c=document.createElement('canvas');
+do{const k=Math.min(1,max/Math.max(w,h));c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);max*=.85;q-=.05}while(out.length>900000);return out}
+const next=()=>pages.length?Math.max(...pages.map(p=>p.page))+1:book.start;
+async function camera(){stop();app.innerHTML=`<h2>${esc(book.name)}: صفحة ${next()}</h2><video autoplay playsinline muted></video><button id="snap">التقاط الصورة</button><button class="dark" id="mc">المايك: ${micOn?'يعمل':'متوقف'}</button><button class="dark" id="end">إنهاء</button>`;
+$('#snap').onclick=()=>{const v=$('video');if(v.videoWidth)editor(shrink(v))};
+$('#mc').onclick=()=>{micOn=!micOn;$('#mc').textContent='المايك: '+(micOn?'يعمل':'متوقف')};
+$('#end').onclick=()=>openBookKeep();
+try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}}});if(!$('#snap'))return s.getTracks().forEach(t=>t.stop());stream=s;$('video').srcObject=s}catch(e){toast('اسمح للتطبيق باستخدام الكاميرا')}}
+function openBookKeep(){openBook(book)}
+function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return toast('المايك غير مدعوم هنا، اكتب الاسم يدوياً');
+rec&&rec.abort();rec=new R();rec.lang='ar-IQ';rec.interimResults=true;rec.onresult=e=>{$('#nm').value=[...e.results].map(r=>r[0].transcript).join(' ').replace(/[.،]/g,'').trim()};
+rec.onerror=()=>toast('لم أسمع الاسم، اضغط "تسجيل الاسم" أو اكتبه');rec.start()}
+function editor(img,p){stop();const fromCam=!p;
+app.innerHTML=`<img class="shot" src="${img}" alt="صورة القيد"><input id="nm" placeholder="اسم الطالب" value="${p?esc(p.name):''}">
+<label>رقم الصفحة<input id="pg" inputmode="numeric" value="${p?p.page:next()}"></label>
+<button id="sv">حفظ</button><button class="dark" id="mi">تسجيل الاسم</button><button class="dark" id="again">${p?'إلغاء':'إعادة التصوير'}</button>${p?'<button class="red" id="del">حذف</button>':''}`;
+$('#mi').onclick=listen;$('#again').onclick=p?openBookKeep:camera;
+$('#sv').onclick=()=>{const name=$('#nm').value.trim(),page=num($('#pg').value);if(!name||isNaN(page))return toast('أدخل الاسم ورقم الصفحة');
+if(pages.some(x=>x.page===page&&x.id!==p?.id)&&!confirm('رقم الصفحة مستخدم، هل تحفظ؟'))return;
+const data={name,page,img,book:book.name};(p?pc().doc(p.id).set(data):pc().add(data)).catch(fail);
+if(!p)pages.push({...data,id:'tmp'+page});toast('تم الحفظ: '+name);fromCam?camera():openBook(book)};
+if(p)$('#del').onclick=()=>{if(confirm('حذف هذه الصفحة؟')){pc().doc(p.id).delete().catch(fail);openBook(book)}};
+if(!p&&micOn)listen()}
+
+/* التصدير: النص العربي يُرسم على Canvas حتى يظهر صحيحاً في PDF */
+function sheet(){const c=document.createElement('canvas');c.width=1240;c.height=1754;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#000';x.direction='rtl';x.textAlign='right';x.font='32px Cairo';x.fillText('المطور: علي محمد دينار',1180,1720);return[c,x]}
+function save(list,name){const d=new jspdf.jsPDF();list.forEach((c,i)=>{i&&d.addPage();d.addImage(c.toDataURL('image/jpeg',.85),'JPEG',0,0,210,297)});d.save(name+'.pdf')}
+function pdfList(){const out=[];let c,x;pages.forEach((p,i)=>{const r=i%30;if(!r){[c,x]=sheet();out.push(c);x.font='bold 42px Cairo';x.fillText('فهرس '+book.name,1180,80);x.font='32px Cairo'}
+const y=160+r*50;x.fillText(i+1,1180,y);x.fillText(p.name,1060,y,800);x.fillText('صفحة '+p.page,220,y)});out.length?save(out,'فهرس '+book.name):toast('القيد فارغ')}
+async function pdfImages(){if(!pages.length)return toast('القيد فارغ');toast('جارٍ تجهيز الملف…');const out=[];
+for(const p of pages){const im=new Image();im.src=p.img;await im.decode();const[c,x]=sheet();x.font='bold 36px Cairo';x.fillText(`${p.name} | ${book.name} | صفحة ${p.page}`,1180,70,1120);
+const k=Math.min(1160/im.width,1560/im.height);x.drawImage(im,(1240-im.width*k)/2,110,im.width*k,im.height*k);out.push(c)}save(out,'صور '+book.name)}
+function excel(){const ws=XLSX.utils.aoa_to_sheet([['التسلسل','اسم الطالب','القيد','الصفحة'],...pages.map((p,i)=>[i+1,p.name,book.name,p.page])]);ws['!cols']=[{wch:8},{wch:40},{wch:15},{wch:8}];
+const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'القيد');XLSX.writeFile(wb,book.name+'.xlsx')}
+function print_(){$('#print').innerHTML=`<h3>${esc(book.name)}</h3><table><tr><th>ت</th><th>اسم الطالب</th><th>الصفحة</th></tr>${pages.map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}</td><td>${p.page}</td></tr>`).join('')}</table><p>المطور: علي محمد دينار</p>`;print()}
+
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+if(!localStorage.cfg)setup();else{firebase.initializeApp(JSON.parse(localStorage.cfg));db=firebase.firestore();db.enablePersistence().catch(()=>{});firebase.auth().onAuthStateChanged(u=>u?home():login())}
+</script></body></html>

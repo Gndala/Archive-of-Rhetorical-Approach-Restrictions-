@@ -1,0 +1,11 @@
+خطوات التشغيل
+1) افتح console.firebase.google.com وأنشئ مشروعاً.
+2) Authentication > Sign-in method > فعّل Email/Password، ثم من Users أضف بريدك وكلمة مرور.
+3) Firestore Database > Create database، ثم من Rules الصق محتوى firestore.rules بعد تبديل البريد ببريدك، واضغط Publish.
+4) Project settings > Your apps > Web (</>) وانسخ كود firebaseConfig.
+5) ارفع ملفات هذا المجلد على استضافة HTTPS (مثل app.netlify.com/drop بسحب المجلد، أو Firebase Hosting).
+6) افتح الرابط في Chrome على الهاتف، الصق الكود، سجّل الدخول.
+7) قائمة Chrome > تثبيت التطبيق (في آيفون: مشاركة > إضافة إلى الشاشة الرئيسية).
+
+ملاحظات: الضغط على الصورة المصغرة ينزّلها باسم الطالب والقيد والصفحة. المايك يحتاج إنترنت.
+المطور: علي محمد دينار
