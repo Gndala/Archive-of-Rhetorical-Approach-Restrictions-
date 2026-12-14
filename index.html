@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<!DOCTYPE html><html lang="ar" dir="rtl" translate="no"><head><meta name="google" content="notranslate"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>أرشيف القيود</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#17130c">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -31,6 +31,7 @@ footer{text-align:center;margin-top:30px;color:#c9a85c}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
+const CFG={apiKey:"AIzaSyC66F04lVG8MWwhkC8cYqH10JeE5bgmxcQ",authDomain:"archivesapproach-constraint.firebaseapp.com",projectId:"archivesapproach-constraint",storageBucket:"archivesapproach-constraint.firebasestorage.app",messagingSenderId:"560103272467",appId:"1:560103272467:web:a3781219b7145e84414fe6"};
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=s=>parseInt(String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10);
@@ -41,12 +42,9 @@ function stop(){stream&&stream.getTracks().forEach(t=>t.stop());stream=null;if(r
 function view(h){stop();unsub&&unsub();unsub=null;app.innerHTML=h;scrollTo(0,0)}
 
 /* الإعداد والدخول */
-function setup(){view(`<h2>ربط Firebase</h2><textarea id="cfg" rows="8" dir="ltr" placeholder="الصق كود firebaseConfig هنا"></textarea><button id="ok">حفظ الربط</button>`);
-$('#ok').onclick=()=>{const c={};for(const m of $('#cfg').value.matchAll(/(\w+)["']?\s*:\s*["']([^"']+)["']/g))c[m[1]]=m[2];
-if(!c.apiKey||!c.projectId)return toast('الكود ناقص: انسخه كاملاً');localStorage.cfg=JSON.stringify(c);location.reload()}}
-function login(){view(`<h2>تسجيل الدخول</h2><input id="em" type="email" placeholder="البريد"><input id="pw" type="password" placeholder="كلمة المرور"><button id="in">دخول</button><button class="dark" id="re">تغيير ربط Firebase</button>`);
-$('#in').onclick=()=>firebase.auth().signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(fail);
-$('#re').onclick=()=>{delete localStorage.cfg;location.reload()}}
+function denied(e){if(e.code!=='permission-denied')return fail(e);const id=firebase.auth().currentUser.uid;
+view(`<h2>تفعيل هذا الهاتف</h2><p>انسخ رمز الهاتف وضعه في قواعد Firestore مرة واحدة.</p><input readonly dir="ltr" value="${id}"><button id="cp">نسخ الرمز</button><button class="dark" id="rt">تم، افتح التطبيق</button>`);
+$('#cp').onclick=()=>navigator.clipboard.writeText(id).then(()=>toast('تم النسخ'));$('#rt').onclick=()=>location.reload()}
 
 /* القيود */
 const books=()=>db.collection('books'), pc=()=>books().doc(book.id).collection('pages');
@@ -54,7 +52,7 @@ function home(){view(`<div class="card"><input id="bn" placeholder="اسم ال�
 $('#add').onclick=()=>{const name=$('#bn').value.trim(),start=num($('#st').value);if(!name||isNaN(start))return toast('اكتب اسم القيد ورقم أول صفحة');
 books().add({name,start,at:Date.now()}).catch(fail);$('#bn').value=$('#st').value=''};
 unsub=books().orderBy('at').onSnapshot(s=>{$('#list').innerHTML=s.empty?'<p>لا توجد قيود بعد. افتح أول أرشيف من الأعلى.</p>':'';
-s.forEach(d=>{const b={id:d.id,...d.data()},e=document.createElement('div');e.className='card row';e.innerHTML=`<div><h2>${esc(b.name)}</h2>يبدأ من صفحة ${b.start}</div><button>فتح</button>`;e.querySelector('button').onclick=()=>openBook(b);$('#list').append(e)})},fail)}
+s.forEach(d=>{const b={id:d.id,...d.data()},e=document.createElement('div');e.className='card row';e.innerHTML=`<div><h2>${esc(b.name)}</h2>يبدأ من صفحة ${b.start}</div><button>فتح</button>`;e.querySelector('button').onclick=()=>openBook(b);$('#list').append(e)})},denied)}
 
 function openBook(b){book=b;view(`<button class="dark" id="bk">رجوع</button><h2>${esc(b.name)}</h2>
 <button id="cam">تصوير الصفحات</button><button class="dark" id="man">إضافة من المعرض</button><input type="file" id="fl" accept="image/*" hidden>
@@ -110,5 +108,5 @@ const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_
 function print_(){$('#print').innerHTML=`<h3>${esc(book.name)}</h3><table><tr><th>ت</th><th>اسم الطالب</th><th>الصفحة</th></tr>${pages.map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}</td><td>${p.page}</td></tr>`).join('')}</table><p>المطور: علي محمد دينار</p>`;print()}
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-if(!localStorage.cfg)setup();else{firebase.initializeApp(JSON.parse(localStorage.cfg));db=firebase.firestore();db.enablePersistence().catch(()=>{});firebase.auth().onAuthStateChanged(u=>u?home():login())}
+firebase.initializeApp(CFG);db=firebase.firestore();db.enablePersistence().catch(()=>{});firebase.auth().onAuthStateChanged(u=>u?home():firebase.auth().signInAnonymously().catch(fail))
 </script></body></html>
