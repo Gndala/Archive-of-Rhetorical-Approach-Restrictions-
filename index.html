@@ -20,11 +20,16 @@ video,.shot{width:100%;max-height:55vh;object-fit:contain;background:#000;border
 footer{text-align:center;margin-top:30px;color:#c9a85c}
 #msg{position:fixed;bottom:16px;inset-inline:16px;background:#f0c96a;color:#201500;padding:10px;border-radius:12px;text-align:center;display:none;z-index:9}
 #print{display:none}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:8px 10px calc(12px + env(safe-area-inset-bottom));background:#0e0c08;border-top:2px solid #a17c31;z-index:5}nav button{flex:1}
+body{padding-bottom:100px;font-size:var(--fs,16px)}header img{width:80px}#msg{bottom:90px}select{width:100%;padding:12px;border-radius:12px;background:#0e0c08;color:#fff;border:1px solid #8a6a2b}
+.card img.wide{display:block;width:100%;height:auto;margin-bottom:8px}
+#view{position:fixed;inset:0;background:#000;overflow:auto;z-index:8;display:none}#view img{width:100%}#view img.z{width:280%}#view div{position:sticky;top:0;right:0}
+body.blue{background:#0d1b33}body.green{background:#0d2a20}
 @media print{body{background:#fff;color:#000;padding:0}body>*:not(#print){display:none}#print{display:block}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6px}}
 </style></head><body>
 <header><img src="icon-192.png" alt="شعار أرشيف القيود"><h1>أرشيف القيود</h1></header>
 <main id="app">جارٍ التحميل…</main>
-<footer>المطور: علي محمد دينار</footer><div id="msg"></div><div id="print"></div>
+<footer>المطور: علي محمد دينار</footer><div id="msg"></div><nav><button id="n1">القيود</button><button class="dark" id="n2">بحث عام</button><button class="dark" id="n3">الإعدادات</button></nav><div id="view"></div><div id="print"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
@@ -35,7 +40,28 @@ const CFG={apiKey:"AIzaSyC66F04lVG8MWwhkC8cYqH10JeE5bgmxcQ",authDomain:"archives
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=s=>parseInt(String(s).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),10);
-let db,book,pages=[],stream,rec,unsub,micOn=true;
+let db,book,pages=[],stream,rec,unsub;
+let S={school:'',rot:270,mic:true,fs:16,theme:''};try{Object.assign(S,JSON.parse(localStorage.set||'{}'))}catch(e){}
+let micOn=S.mic;
+function apply(){document.body.className=S.theme;document.body.style.setProperty('--fs',S.fs+'px');$('h1').textContent=S.school||'أرشيف القيود'}
+const norm=s=>String(s).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+function show(src,name){const v=$('#view');v.style.display='block';v.innerHTML=`<div><button id="x">إغلاق</button><button class="dark" id="dl">تنزيل</button></div><img src="${src}" alt="">`;
+$('#x').onclick=()=>v.style.display='none';v.querySelector('img').onclick=e=>e.target.classList.toggle('z');$('#dl').onclick=()=>{const a=document.createElement('a');a.href=src;a.download=name+'.jpg';a.click()}}
+const card=(p,bn,label,fn)=>{const e=document.createElement('div');e.className='card';e.innerHTML=`<img class="wide" src="${p.img}" alt=""><b>${esc(p.name)}</b><br>${esc(bn)} · صفحة ${p.page}<br><button>${label}</button>`;
+e.querySelector('img').onclick=()=>show(p.img,`${p.name} - ${bn} - صفحة ${p.page}`);e.querySelector('button').onclick=fn;return e};
+async function search(){view('<h2>بحث في جميع القيود</h2><input id="g" placeholder="اسم الطالب أو رقم الصفحة"><p id="gc">جارٍ تحميل القيود…</p><div id="gl"></div>');
+const box=$('#g');try{const bs=await books().get(),all=[];for(const d of bs.docs){const s=await d.ref.collection('pages').get();s.forEach(x=>all.push({p:x.data(),b:{id:d.id,...d.data()}}))}
+if($('#g')!==box)return;const run=()=>{const q=norm(box.value),n=num(q),r=q?all.filter(a=>norm(a.p.name).includes(q)||a.p.page===n):[];
+$('#gc').textContent=q?`النتائج: ${r.length}`:`المحفوظ: ${all.length} صورة في ${bs.size} قيد`;$('#gl').innerHTML='';
+r.slice(0,40).forEach(a=>$('#gl').append(card(a.p,a.b.name,'فتح القيد',()=>{openBook(a.b);$('#q').value=a.p.page})))};box.oninput=run;run()}catch(e){denied(e)}}
+function settings(){view(`<h2>الإعدادات</h2><div class="card"><label>اسم المدرسة<input id="sc" value="${esc(S.school)}"></label>
+<label>تدوير الصورة الطولية لتصبح بالعرض<select id="ro"><option value="270">لليسار</option><option value="90">لليمين</option><option value="0">بدون تدوير</option></select></label>
+<label>المايك بعد التصوير<select id="mm"><option value="1">يعمل</option><option value="0">متوقف</option></select></label>
+<label>حجم الخط<select id="fz"><option value="14">صغير</option><option value="16">متوسط</option><option value="19">كبير</option></select></label>
+<label>اللون<select id="th"><option value="">ذهبي</option><option value="blue">أزرق</option><option value="green">أخضر</option></select></label><button id="ss">حفظ</button></div>`);
+$('#ro').value=S.rot;$('#mm').value=S.mic?1:0;$('#fz').value=S.fs;$('#th').value=S.theme;
+$('#ss').onclick=()=>{S={school:$('#sc').value.trim(),rot:+$('#ro').value,mic:$('#mm').value==='1',fs:+$('#fz').value,theme:$('#th').value};micOn=S.mic;try{localStorage.set=JSON.stringify(S)}catch(e){}apply();toast('تم حفظ الإعدادات')}}
+
 const toast=t=>{const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(m.t);m.t=setTimeout(()=>m.style.display='none',3000)};
 const fail=e=>toast('حدث خطأ: '+(e.code||e.message));
 function stop(){stream&&stream.getTracks().forEach(t=>t.stop());stream=null;if(rec){rec.onresult=null;rec.abort();rec=null}}
@@ -48,11 +74,12 @@ $('#cp').onclick=()=>navigator.clipboard.writeText(id).then(()=>toast('تم ال
 
 /* القيود */
 const books=()=>db.collection('books'), pc=()=>books().doc(book.id).collection('pages');
-function home(){view(`<div class="card"><input id="bn" placeholder="اسم القيد، مثال: قيد ٣"><input id="st" inputmode="numeric" placeholder="رقم أول صفحة، مثال: 200"><button id="add">فتح أرشيف جديد</button></div><div id="list"></div>`);
+function home(){view(`<div class="card"><input id="bn" placeholder="اسم القيد، مثال: قيد ٣"><input id="st" inputmode="numeric" placeholder="رقم أول صفحة"><input id="se" placeholder="القسم (اختياري)، مثال: العلمي"><button id="add">فتح أرشيف جديد</button></div><div id="list"></div>`);
 $('#add').onclick=()=>{const name=$('#bn').value.trim(),start=num($('#st').value);if(!name||isNaN(start))return toast('اكتب اسم القيد ورقم أول صفحة');
-books().add({name,start,at:Date.now()}).catch(fail);$('#bn').value=$('#st').value=''};
-unsub=books().orderBy('at').onSnapshot(s=>{$('#list').innerHTML=s.empty?'<p>لا توجد قيود بعد. افتح أول أرشيف من الأعلى.</p>':'';
-s.forEach(d=>{const b={id:d.id,...d.data()},e=document.createElement('div');e.className='card row';e.innerHTML=`<div><h2>${esc(b.name)}</h2>يبدأ من صفحة ${b.start}</div><button>فتح</button>`;e.querySelector('button').onclick=()=>openBook(b);$('#list').append(e)})},denied)}
+books().add({name,start,section:$('#se').value.trim(),at:Date.now()}).catch(fail);$('#bn').value=$('#st').value=$('#se').value=''};
+unsub=books().orderBy('at').onSnapshot(s=>{const L=$('#list');if(!L)return;L.innerHTML=s.empty?'<p>لا توجد قيود بعد.</p>':'';const g={};
+s.forEach(d=>{const b={id:d.id,...d.data()};(g[b.section||'عام']??=[]).push(b)});
+for(const k in g){L.insertAdjacentHTML('beforeend',`<h2>قسم ${esc(k)}</h2>`);g[k].forEach(b=>{const e=document.createElement('div');e.className='card row';e.innerHTML=`<div><h2>${esc(b.name)}</h2>يبدأ من صفحة ${b.start}</div><button>فتح</button>`;e.querySelector('button').onclick=()=>openBook(b);L.append(e)})}},denied)}
 
 function openBook(b){book=b;view(`<button class="dark" id="bk">رجوع</button><h2>${esc(b.name)}</h2>
 <button id="cam">تصوير الصفحات</button><button class="dark" id="man">إضافة من المعرض</button><input type="file" id="fl" accept="image/*" hidden>
@@ -62,23 +89,23 @@ function openBook(b){book=b;view(`<button class="dark" id="bk">رجوع</button>
 $('#bk').onclick=home;$('#cam').onclick=camera;$('#man').onclick=()=>$('#fl').click();
 $('#fl').onchange=async e=>{const f=e.target.files[0];if(f)editor(shrink(await createImageBitmap(f)))};
 $('#q').oninput=draw;$('#p1').onclick=pdfList;$('#p2').onclick=pdfImages;$('#xl').onclick=excel;$('#pr').onclick=print_;
-$('#rn').onclick=()=>{const n=prompt('اسم القيد',b.name);if(!n)return;const s=num(prompt('رقم أول صفحة',b.start));b.name=n;if(!isNaN(s))b.start=s;books().doc(b.id).update({name:b.name,start:b.start}).catch(fail);openBook(b)};
+$('#rn').onclick=()=>{const n=prompt('اسم القيد',b.name);if(!n)return;const s=num(prompt('رقم أول صفحة',b.start));b.name=n;const k=prompt('القسم',b.section||'');if(k!==null)b.section=k.trim();if(!isNaN(s))b.start=s;books().doc(b.id).update({name:b.name,start:b.start,section:b.section||''}).catch(fail);openBook(b)};
 $('#rm').onclick=async()=>{if(!confirm('حذف القيد وجميع صوره نهائياً؟'))return;const s=await pc().get();s.forEach(d=>d.ref.delete());books().doc(b.id).delete();home()};
 pages=[];unsub=pc().orderBy('page').onSnapshot(s=>{pages=s.docs.map(d=>({id:d.id,...d.data()}));draw()},fail)}
-function draw(){const q=$('#q').value.trim(),n=num(q),r=pages.filter(p=>!q||p.name.includes(q)||p.page===n);
-$('#cnt').textContent=`عدد الصفحات: ${r.length}`;$('#list').innerHTML='';
-r.forEach(p=>{const e=document.createElement('div');e.className='card row';e.innerHTML=`<img src="${p.img}" alt=""><div><b>${esc(p.name)}</b><br>صفحة ${p.page}</div><button>تعديل</button>`;
-e.querySelector('button').onclick=()=>editor(p.img,p);e.querySelector('img').onclick=()=>{const a=document.createElement('a');a.href=p.img;a.download=`${p.name} - ${book.name} - صفحة ${p.page}.jpg`;a.click()};$('#list').append(e)})}
+function draw(){if(!$('#q'))return;const q=norm($('#q').value),n=num(q),r=pages.filter(p=>!q||norm(p.name).includes(q)||p.page===n);
+$('#cnt').textContent=`عدد الصفحات: ${r.length}`;$('#list').innerHTML='';r.forEach(p=>$('#list').append(card(p,book.name,'تعديل',()=>editor(p.img,p))))}
 
 /* التصوير والمايك */
-function shrink(src){let w=src.videoWidth||src.width,h=src.videoHeight||src.height,max=1600,q=.8,out;const c=document.createElement('canvas');
-do{const k=Math.min(1,max/Math.max(w,h));c.width=w*k;c.height=h*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);max*=.85;q-=.05}while(out.length>900000);return out}
+function turn(src,deg){const w=src.videoWidth||src.width,h=src.videoHeight||src.height,c=document.createElement('canvas'),s=deg%180;c.width=s?h:w;c.height=s?w:h;const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(src,-w/2,-h/2,w,h);return c}
+function shrink(src,auto=true){const w=src.videoWidth||src.width,hh=src.videoHeight||src.height;if(auto&&S.rot&&hh>w)src=turn(src,S.rot);
+const sw=src.videoWidth||src.width,sh=src.videoHeight||src.height,c=document.createElement('canvas');let max=2400,q=.82,out;
+do{const k=Math.min(1,max/Math.max(sw,sh));c.width=sw*k;c.height=sh*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);max*=.9;q-=.04}while(out.length>950000);return out}
 const next=()=>pages.length?Math.max(...pages.map(p=>p.page))+1:book.start;
 async function camera(){stop();app.innerHTML=`<h2>${esc(book.name)}: صفحة ${next()}</h2><video autoplay playsinline muted></video><button id="snap">التقاط الصورة</button><button class="dark" id="mc">المايك: ${micOn?'يعمل':'متوقف'}</button><button class="dark" id="end">إنهاء</button>`;
 $('#snap').onclick=()=>{const v=$('video');if(v.videoWidth)editor(shrink(v))};
 $('#mc').onclick=()=>{micOn=!micOn;$('#mc').textContent='المايك: '+(micOn?'يعمل':'متوقف')};
 $('#end').onclick=()=>openBookKeep();
-try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}}});if(!$('#snap'))return s.getTracks().forEach(t=>t.stop());stream=s;$('video').srcObject=s}catch(e){toast('اسمح للتطبيق باستخدام الكاميرا')}}
+try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:2560},height:{ideal:1440}}});if(!$('#snap'))return s.getTracks().forEach(t=>t.stop());stream=s;$('video').srcObject=s}catch(e){toast('اسمح للتطبيق باستخدام الكاميرا')}}
 function openBookKeep(){openBook(book)}
 function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return toast('المايك غير مدعوم هنا، اكتب الاسم يدوياً');
 rec&&rec.abort();rec=new R();rec.lang='ar-IQ';rec.interimResults=true;rec.onresult=e=>{$('#nm').value=[...e.results].map(r=>r[0].transcript).join(' ').replace(/[.،]/g,'').trim()};
@@ -86,8 +113,8 @@ rec.onerror=()=>toast('لم أسمع الاسم، اضغط "تسجيل الاس�
 function editor(img,p){stop();const fromCam=!p;
 app.innerHTML=`<img class="shot" src="${img}" alt="صورة القيد"><input id="nm" placeholder="اسم الطالب" value="${p?esc(p.name):''}">
 <label>رقم الصفحة<input id="pg" inputmode="numeric" value="${p?p.page:next()}"></label>
-<button id="sv">حفظ</button><button class="dark" id="mi">تسجيل الاسم</button><button class="dark" id="again">${p?'إلغاء':'إعادة التصوير'}</button>${p?'<button class="red" id="del">حذف</button>':''}`;
-$('#mi').onclick=listen;$('#again').onclick=p?openBookKeep:camera;
+<button id="sv">حفظ</button><button class="dark" id="tr">تدوير الصورة</button><button class="dark" id="mi">تسجيل الاسم</button><button class="dark" id="again">${p?'إلغاء':'إعادة التصوير'}</button>${p?'<button class="red" id="del">حذف</button>':''}`;
+$('#mi').onclick=listen;$('#tr').onclick=async()=>{const im=new Image();im.src=img;await im.decode();img=shrink(turn(im,90),false);$('.shot').src=img};$('.shot').onclick=()=>show(img,'صورة قيد');$('#again').onclick=p?openBookKeep:camera;
 $('#sv').onclick=()=>{const name=$('#nm').value.trim(),page=num($('#pg').value);if(!name||isNaN(page))return toast('أدخل الاسم ورقم الصفحة');
 if(pages.some(x=>x.page===page&&x.id!==p?.id)&&!confirm('رقم الصفحة مستخدم، هل تحفظ؟'))return;
 const data={name,page,img,book:book.name};(p?pc().doc(p.id).set(data):pc().add(data)).catch(fail);
@@ -96,17 +123,18 @@ if(p)$('#del').onclick=()=>{if(confirm('حذف هذه الصفحة؟')){pc().doc
 if(!p&&micOn)listen()}
 
 /* التصدير: النص العربي يُرسم على Canvas حتى يظهر صحيحاً في PDF */
-function sheet(){const c=document.createElement('canvas');c.width=1240;c.height=1754;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1240,1754);x.fillStyle='#000';x.direction='rtl';x.textAlign='right';x.font='32px Cairo';x.fillText('المطور: علي محمد دينار',1180,1720);return[c,x]}
-function save(list,name){const d=new jspdf.jsPDF();list.forEach((c,i)=>{i&&d.addPage();d.addImage(c.toDataURL('image/jpeg',.85),'JPEG',0,0,210,297)});d.save(name+'.pdf')}
+function sheet(W=1240,H=1754){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.direction='rtl';x.textAlign='right';x.font='32px Cairo';x.fillText('المطور: علي محمد دينار',W-60,H-30);return[c,x]}
+function save(list,name){let d;list.forEach(c=>{const l=c.width>c.height,o=l?'l':'p';d?d.addPage('a4',o):d=new jspdf.jsPDF({orientation:o});d.addImage(c.toDataURL('image/jpeg',.9),'JPEG',0,0,l?297:210,l?210:297)});d.save(name+'.pdf')}
 function pdfList(){const out=[];let c,x;pages.forEach((p,i)=>{const r=i%30;if(!r){[c,x]=sheet();out.push(c);x.font='bold 42px Cairo';x.fillText('فهرس '+book.name,1180,80);x.font='32px Cairo'}
 const y=160+r*50;x.fillText(i+1,1180,y);x.fillText(p.name,1060,y,800);x.fillText('صفحة '+p.page,220,y)});out.length?save(out,'فهرس '+book.name):toast('القيد فارغ')}
 async function pdfImages(){if(!pages.length)return toast('القيد فارغ');toast('جارٍ تجهيز الملف…');const out=[];
-for(const p of pages){const im=new Image();im.src=p.img;await im.decode();const[c,x]=sheet();x.font='bold 36px Cairo';x.fillText(`${p.name} | ${book.name} | صفحة ${p.page}`,1180,70,1120);
-const k=Math.min(1160/im.width,1560/im.height);x.drawImage(im,(1240-im.width*k)/2,110,im.width*k,im.height*k);out.push(c)}save(out,'صور '+book.name)}
+for(const p of pages){const im=new Image();im.src=p.img;await im.decode();const l=im.width>im.height,W=l?1754:1240,H=l?1240:1754,[c,x]=sheet(W,H);x.font='bold 36px Cairo';x.fillText(`${p.name} | ${book.name} | صفحة ${p.page}`,W-60,70,W-120);
+const k=Math.min((W-80)/im.width,(H-190)/im.height);x.drawImage(im,(W-im.width*k)/2,110,im.width*k,im.height*k);out.push(c)}save(out,'صور '+book.name)}
 function excel(){const ws=XLSX.utils.aoa_to_sheet([['التسلسل','اسم الطالب','القيد','الصفحة'],...pages.map((p,i)=>[i+1,p.name,book.name,p.page])]);ws['!cols']=[{wch:8},{wch:40},{wch:15},{wch:8}];
 const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};XLSX.utils.book_append_sheet(wb,ws,'القيد');XLSX.writeFile(wb,book.name+'.xlsx')}
 function print_(){$('#print').innerHTML=`<h3>${esc(book.name)}</h3><table><tr><th>ت</th><th>اسم الطالب</th><th>الصفحة</th></tr>${pages.map((p,i)=>`<tr><td>${i+1}</td><td>${esc(p.name)}</td><td>${p.page}</td></tr>`).join('')}</table><p>المطور: علي محمد دينار</p>`;print()}
 
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+apply();[['#n1',home],['#n2',search],['#n3',settings]].forEach(([id,f])=>$(id).onclick=()=>{if(!firebase.auth().currentUser)return;$('#view').style.display='none';f()});
 firebase.initializeApp(CFG);db=firebase.firestore();db.enablePersistence().catch(()=>{});firebase.auth().onAuthStateChanged(u=>u?home():firebase.auth().signInAnonymously().catch(fail))
 </script></body></html>
