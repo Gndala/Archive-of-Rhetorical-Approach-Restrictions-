@@ -25,8 +25,7 @@ body{padding-bottom:100px;font-size:var(--fs,16px)}header img{width:80px}#msg{bo
 .card img.wide{display:block;width:100%;height:auto;margin-bottom:8px}
 #view{position:fixed;inset:0;background:#000;overflow:auto;z-index:8;display:none}#view img{width:100%}#view img.z{width:280%}#view div{position:sticky;top:0;right:0}
 body.blue{background:#0d1b33}body.green{background:#0d2a20}
-.a3{position:relative;width:min(100%,calc(62vh / 1.4142));aspect-ratio:1/1.4142;margin:0 auto 8px;background:#000}
-.a3 video{width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}.a3:after{content:"A3";position:absolute;inset:0;border:3px solid #f0c96a;color:#f0c96a;padding:4px;pointer-events:none}
+.a3{width:100%;margin:0 auto 8px}.a3 video{width:100%;max-height:62vh;object-fit:contain;background:#000}
 @media print{body{background:#fff;color:#000;padding:0}body>*:not(#print){display:none}#print{display:block}table{width:100%;border-collapse:collapse}td,th{border:1px solid #000;padding:6px}}
 </style></head><body>
 <header><img src="icon-192.png" alt="شعار أرشيف القيود"><h1>أرشيف القيود</h1></header>
@@ -89,7 +88,7 @@ function openBook(b){book=b;view(`<button class="dark" id="bk">رجوع</button>
 <button class="dark" id="p1">PDF الأسماء</button><button class="dark" id="p2">PDF الصور</button><button class="dark" id="xl">Excel</button><button class="dark" id="pr">طباعة</button>
 <button class="dark" id="rn">تعديل القيد</button><button class="red" id="rm">حذف القيد</button><p id="cnt"></p><div id="list"></div>`);
 $('#bk').onclick=home;$('#cam').onclick=camera;$('#man').onclick=()=>$('#fl').click();
-$('#fl').onchange=async e=>{const f=e.target.files[0];if(f)editor(shrink(await createImageBitmap(f)))};
+$('#fl').onchange=async e=>{const f=e.target.files[0];if(f)scan(await createImageBitmap(f))};
 $('#q').oninput=draw;$('#p1').onclick=pdfList;$('#p2').onclick=pdfImages;$('#xl').onclick=excel;$('#pr').onclick=print_;
 $('#rn').onclick=()=>{const n=prompt('اسم القيد',b.name);if(!n)return;const s=num(prompt('رقم أول صفحة',b.start));b.name=n;const k=prompt('القسم',b.section||'');if(k!==null)b.section=k.trim();if(!isNaN(s))b.start=s;books().doc(b.id).update({name:b.name,start:b.start,section:b.section||''}).catch(fail);openBook(b)};
 $('#rm').onclick=async()=>{if(!confirm('حذف القيد وجميع صوره نهائياً؟'))return;const s=await pc().get();s.forEach(d=>d.ref.delete());books().doc(b.id).delete();home()};
@@ -103,11 +102,44 @@ function shrink(src,auto=true){const w=src.videoWidth||src.width,hh=src.videoHei
 const sw=src.videoWidth||src.width,sh=src.videoHeight||src.height,c=document.createElement('canvas');let max=2400,q=.82,out;
 do{const k=Math.min(1,max/Math.max(sw,sh));c.width=sw*k;c.height=sh*k;c.getContext('2d').drawImage(src,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',q);max*=.9;q-=.04}while(out.length>950000);return out}
 function a3(v){const W=v.videoWidth,H=v.videoHeight,w=Math.min(W,H/Math.SQRT2),hh=w*Math.SQRT2,c=document.createElement('canvas');c.width=w;c.height=hh;c.getContext('2d').drawImage(v,(W-w)/2,(H-hh)/2,w,hh,0,0,c.width,c.height);return c}
+function detect(full){const k=200/full.width,w=200,hh=Math.round(full.height*k),t=document.createElement('canvas');t.width=w;t.height=hh;const x=t.getContext('2d');x.drawImage(full,0,0,w,hh);
+const d=x.getImageData(0,0,w,hh).data,g=new Uint8Array(w*hh),hist=new Array(256).fill(0);for(let i=0;i<g.length;i++){g[i]=(d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11)|0;hist[g[i]]++}
+let sum=0,sB=0,wB=0,best=0,th=128;for(let i=0;i<256;i++)sum+=i*hist[i];for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=g.length-wB;if(!wF)break;sB+=i*hist[i];const m=sB/wB-(sum-sB)/wF,v=wB*wF*m*m;if(v>best){best=v;th=i}}
+const seen=new Uint8Array(w*hh);let top=[];
+for(let s=0;s<g.length;s++){if(seen[s]||g[s]<=th)continue;const q=[s],c=[];seen[s]=1;
+while(q.length){const n=q.pop();c.push(n);const px=n%w,py=(n/w)|0;for(const m of[px>0&&n-1,px<w-1&&n+1,py>0&&n-w,py<hh-1&&n+w])if(m!==false&&!seen[m]&&g[m]>th){seen[m]=1;q.push(m)}}
+if(c.length>top.length)top=c}
+if(top.length<w*hh*.15){const X=full.width,Y=full.height;return[[X*.05,Y*.05],[X*.95,Y*.05],[X*.95,Y*.95],[X*.05,Y*.95]]}
+let P=[null,null,null,null],V=[1e9,-1e9,-1e9,1e9];for(const n of top){const px=n%w,py=(n/w)|0,a=px+py,b=px-py;
+if(a<V[0]){V[0]=a;P[0]=[px,py]}if(b>V[1]){V[1]=b;P[1]=[px,py]}if(a>V[2]){V[2]=a;P[2]=[px,py]}if(b<V[3]){V[3]=b;P[3]=[px,py]}}
+return P.map(q=>[q[0]/k,q[1]/k])}
+function warp(full,P,enh){const D=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);let W=Math.max(D(P[0],P[1]),D(P[3],P[2])),H=Math.max(D(P[0],P[3]),D(P[1],P[2])),s=Math.min(1,2600/Math.max(W,H));W=Math.round(W*s);H=Math.round(H*s);
+const[[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=P,dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3,dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3,den=dx1*dy2-dy1*dx2,
+g=(dx3*dy2-dy3*dx2)/den,q=(dx1*dy3-dy1*dx3)/den,a=x1-x0+g*x1,b=x3-x0+q*x3,d=y1-y0+g*y1,e=y3-y0+q*y3;
+const sw=full.width,sh=full.height,S0=full.getContext('2d').getImageData(0,0,sw,sh).data,out=document.createElement('canvas');out.width=W;out.height=H;const ox=out.getContext('2d'),O=ox.createImageData(W,H),od=O.data;
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){const u=i/W,v=j/H,z=g*u+q*v+1,X=Math.min(sw-1.01,Math.max(0,(a*u+b*v+x0)/z)),Y=Math.min(sh-1.01,Math.max(0,(d*u+e*v+y0)/z)),
+xi=X|0,yi=Y|0,fx=X-xi,fy=Y-yi,p=(yi*sw+xi)*4,r=(j*W+i)*4;for(let c=0;c<3;c++)od[r+c]=S0[p+c]*(1-fx)*(1-fy)+S0[p+4+c]*fx*(1-fy)+S0[p+sw*4+c]*(1-fx)*fy+S0[p+sw*4+4+c]*fx*fy;od[r+3]=255}
+ox.putImageData(O,0,0);if(!enh)return out;
+const t=document.createElement('canvas');t.width=Math.max(8,W>>5);t.height=Math.max(8,H>>5);t.getContext('2d').drawImage(out,0,0,t.width,t.height);
+const bc=document.createElement('canvas');bc.width=W;bc.height=H;const bx=bc.getContext('2d');bx.imageSmoothingQuality='high';bx.drawImage(t,0,0,W,H);const B=bx.getImageData(0,0,W,H).data;
+for(let r=0;r<od.length;r+=4){const bg=Math.max(40,B[r]*.3+B[r+1]*.59+B[r+2]*.11);for(let c=0;c<3;c++){let v=od[r+c]*245/bg;v=(v-40)*1.18;od[r+c]=v<0?0:v>255?255:v}}
+ox.putImageData(O,0,0);return out}
+function scan(src){stop();const full=document.createElement('canvas');full.width=src.videoWidth||src.width;full.height=src.videoHeight||src.height;full.getContext('2d').drawImage(src,0,0);
+let enh=true,P=detect(full);app.innerHTML=`<p>حرّك النقاط الأربع إلى زوايا الورقة</p><canvas id="sc" style="width:100%;display:block;touch-action:none;border-radius:12px"></canvas><button id="go">قص وتحسين</button><button class="dark" id="en">التحسين: يعمل</button><button class="dark" id="raw">بدون قص</button><button class="dark" id="rt">إعادة التصوير</button>`;
+const c=$('#sc'),k=Math.min(1,1000/full.width),x=c.getContext('2d');c.width=full.width*k;c.height=full.height*k;let cur=-1;
+const paint=()=>{x.drawImage(full,0,0,c.width,c.height);x.beginPath();P.forEach((q,i)=>x[i?'lineTo':'moveTo'](q[0]*k,q[1]*k));x.closePath();x.strokeStyle='#f0c96a';x.lineWidth=4;x.stroke();x.fillStyle='rgba(240,201,106,.15)';x.fill();
+P.forEach(q=>{x.beginPath();x.arc(q[0]*k,q[1]*k,16,0,7);x.fillStyle='#f0c96a';x.fill();x.strokeStyle='#000';x.lineWidth=2;x.stroke()})};paint();
+const pt=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*c.width/r.width/k,(e.clientY-r.top)*c.height/r.height/k]};
+c.onpointerdown=e=>{const m=pt(e);let b=1e9;P.forEach((q,i)=>{const dd=Math.hypot(q[0]-m[0],q[1]-m[1]);if(dd<b){b=dd;cur=i}});c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(cur<0)return;const m=pt(e);P[cur]=[Math.max(0,Math.min(full.width,m[0])),Math.max(0,Math.min(full.height,m[1]))];paint()};c.onpointerup=()=>cur=-1;
+$('#en').onclick=()=>{enh=!enh;$('#en').textContent='التحسين: '+(enh?'يعمل':'متوقف')};
+$('#go').onclick=()=>{toast('جارٍ القص…');setTimeout(()=>editor(shrink(warp(full,P,enh),false)),30)};
+$('#raw').onclick=()=>editor(shrink(full));$('#rt').onclick=camera}
 const next=()=>pages.length?Math.max(...pages.map(p=>p.page))+1:book.start;
 async function camera(){stop();app.innerHTML=`<h2>${esc(book.name)}: صفحة ${next()}</h2><div class="a3"><video autoplay playsinline muted></video></div><button id="snap">التقاط الصورة</button><button class="dark" id="nat">كاميرا الهاتف</button><input type="file" id="nf" accept="image/*" capture="environment" hidden><button class="dark" id="mc">المايك: ${micOn?'يعمل':'متوقف'}</button><button class="dark" id="end">إنهاء</button>`;
-$('#snap').onclick=()=>{const v=$('video');if(v.videoWidth)editor(shrink(a3(v)))};
+$('#snap').onclick=()=>{const v=$('video');if(v.videoWidth)scan(v)};
 $('.a3').onclick=()=>$('#snap').click();
-$('#nat').onclick=()=>{stop();$('#nf').click()};$('#nf').onchange=async e=>{const f=e.target.files[0];if(f)editor(shrink(await createImageBitmap(f)))};
+$('#nat').onclick=()=>{stop();$('#nf').click()};$('#nf').onchange=async e=>{const f=e.target.files[0];if(f)scan(await createImageBitmap(f))};
 $('#mc').onclick=()=>{micOn=!micOn;$('#mc').textContent='المايك: '+(micOn?'يعمل':'متوقف')};
 $('#end').onclick=()=>openBookKeep();
 try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:4032},height:{ideal:3024}}});s.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});if(!$('#snap'))return s.getTracks().forEach(t=>t.stop());stream=s;$('video').srcObject=s}catch(e){toast('اسمح للتطبيق باستخدام الكاميرا')}}
